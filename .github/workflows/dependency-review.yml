@@ -5,12 +5,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  dependency-graph: read
   pull-requests: read
 jobs:
   dependency-review:
     name: Review dependency changes
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
