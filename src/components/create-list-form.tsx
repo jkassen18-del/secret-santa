@@ -10,7 +10,7 @@ export function CreateListForm(){
     event.preventDefault();setError("");if(names.length<2){setError("Add at least two participants, one name per line.");return;}if(names.length>100){setError("A draw can have up to 100 participants.");return;}
     const assignments=mode==="rigged"?names.map((_,giverIndex)=>({giverIndex,receiverIndex:rigged[giverIndex]??(giverIndex+1)%names.length})):undefined;setBusy(true);
     try{const response=await fetch("/api/admin/lists",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,participants:names,mode,assignments})});const data=await response.json();if(!response.ok)throw new Error(data.detail??"The draw could not be created.");
-      setRawNames("");setName("Family Secret Santa");setMode("random");setRigged({});router.refresh();if(data.shareUrl&&navigator.clipboard)await navigator.clipboard.writeText(data.shareUrl).catch(()=>undefined);
+      router.push(`/admin/lists/${data.id}`);router.refresh();
     }catch(cause){setError(cause instanceof Error?cause.message:"The draw could not be created.");}finally{setBusy(false);}
   }
   return <form onSubmit={submit} className="space-y-5">

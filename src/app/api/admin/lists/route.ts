@@ -5,7 +5,6 @@ import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { randomToken } from "@/lib/crypto";
 import { createRandomAssignments,validateRiggedAssignments } from "@/lib/assignments";
-import { getAppEnv } from "@/lib/env";
 export const runtime="nodejs";
 export async function GET() {
   const admin=await getCurrentAdmin();if(!admin)return problem(401,"Unauthenticated","Sign in to view your draws.","UNAUTHENTICATED");
@@ -35,6 +34,5 @@ export async function POST(request:Request) {
       sql`INSERT INTO assignments(id,list_id,giver_id,receiver_id) SELECT a.id::uuid,${listId}::uuid,a.giver_id::uuid,a.receiver_id::uuid FROM jsonb_to_recordset(${JSON.stringify(assignmentRows)}::jsonb) AS a(id text,giver_id text,receiver_id text)`
     ]);
   } catch {return problem(500,"Draw not created","The draw could not be saved. Check that the database migration has been applied.","DRAW_CREATE_FAILED");}
-  const {APP_BASE_URL}=await getAppEnv();
-  return NextResponse.json({id:listId,shareUrl:`${APP_BASE_URL}/s/${slug}`},{status:201,headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json({id:listId},{status:201,headers:{"Cache-Control":"no-store"}});
 }
