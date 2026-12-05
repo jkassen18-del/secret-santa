@@ -61,9 +61,9 @@ The app reads the server-only `DATABASE_URL` variable. Use a separate Neon branc
 - Production Worker: `secret-santa` → `santa.kassenfamily.space`
 - Staging Worker: `secret-santa-staging` → `santa-staging.kassenfamily.space`
 
-The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`.
+The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain: `santa.kassenfamily.space` for production and `santa-staging.kassenfamily.space` for staging. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`. Cloudflare creates DNS and certificates for those exact hostnames; Custom Domains are not wildcard registrations, so any additional hostname must be added explicitly to the relevant Wrangler config and point to the intended Worker.
 
-Before the first deployment, create the Worker secret in Cloudflare or run the deployment once and let the workflow add it immediately afterward. The workflow updates the Worker secret from the protected GitHub Environment after deployment.
+The deployment workflow creates or updates the Worker, then applies the matching `DATABASE_URL` secret from the protected GitHub Environment and waits for the public URL to return HTTP 200. The secret update itself publishes a new Worker version, so the URL check runs only after the secret is applied.
 
 ## GitHub Actions setup
 
@@ -73,7 +73,7 @@ Create GitHub Environments named `staging` and `production`. Add these secrets t
 - `CLOUDFLARE_ACCOUNT_ID`
 - `DATABASE_URL` — the matching Neon branch connection string.
 
-Require reviewers for the production environment. Staging deploys from `main`; production deploys from a `v*` tag or manual dispatch. The production database schema must be applied before the first production deployment.
+Run staging manually from Actions → Deploy staging → Run workflow. It always checks out the latest `main`, builds the Worker, deploys it, applies the staging database secret and verifies `https://santa-staging.kassenfamily.space`. The workflow run and staging environment link show the deployment result. Production is also manual from Actions → Deploy production; configure required reviewers on the GitHub `production` environment. It deploys to `https://santa.kassenfamily.space`. The production database schema must be applied before the first production deployment.
 
 ## Privacy limitation
 
