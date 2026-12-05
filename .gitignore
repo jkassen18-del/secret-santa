@@ -28,8 +28,12 @@ logs/
 tmp/
 temp/
 
-# Common generated dependencies and build output
+# Dependencies and generated output
 node_modules/
+.next/
+.open-next/
+.wrangler/
+*.tsbuildinfo
 vendor/
 dist/
 build/

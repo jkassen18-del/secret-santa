@@ -1,156 +1,95 @@
-# Universal GitHub Repository Template
+# Secret Santa
 
-A language-agnostic starting point for application repositories. It provides consistent Git conventions, pull-request and issue templates, baseline GitHub Actions, Dependabot, and security/documentation files.
+A lightweight Secret Santa organiser for the Kassen Family. Organisers create draws, choose random or manually assigned matches, and share a participant link. Each participant gets a unique, bookmarkable reveal URL.
 
-> This template intentionally does not assume a programming language, package manager, build command, or deployment target. Add the relevant build and test commands after creating a repository from this template.
+## Stack
 
-## Quick start
+- Next.js 15 App Router, React 19 and TypeScript
+- Cloudflare Workers using OpenNext
+- Neon serverless PostgreSQL
+- Tailwind CSS 4
+- Zod request validation and bcrypt password hashing
 
-1. Create a repository from this template using **Use this template** in GitHub.
-2. Choose a repository name and visibility.
-3. Update this README with the application's purpose, stack, setup, and run instructions.
-4. Open `.github/dependabot.yml` and enable only the package ecosystems used by this project.
-5. Add the correct language-specific build, test, lint, and security workflows.
-6. Configure repository rulesets / branch protection (see [Repository settings checklist](#repository-settings-checklist)).
-7. Add maintainers to `.github/CODEOWNERS` if required.
+## Features
 
-## Included
+- First-admin setup at `/admin/setup`; the bootstrap flow closes after the first administrator is created.
+- Admin sign-in, database-backed sessions, HttpOnly cookies and logout.
+- Draw creation with 2–100 participants.
+- Random assignments with no self-draws, or manually selected giver-to-recipient matches.
+- Database uniqueness and check constraints for one giver and one receiver per participant.
+- Shared list page at `/s/{public-slug}`, name selection and a unique reveal URL for each participant.
+- Re-openable reveal links, admin assignment view, random regeneration and link revocation.
+- Login attempt throttling and same-origin checks for state-changing requests.
 
-| Area | Included baseline |
-|---|---|
-| Git conventions | Commit message guide and commit template |
-| Branches | Naming convention |
-| Pull requests | PR template and title validation |
-| Issues | Bug report and feature request forms |
-| Dependencies | Dependabot configuration |
-| CI | Pull request metadata validation |
-| Dependency security | Dependency review on pull requests |
-| Security | Security policy and responsible disclosure guidance |
-| Ownership | CODEOWNERS starter file |
-| Consistency | EditorConfig and Git attributes |
+## Local development
 
-## Repository settings checklist
+Requirements: Node.js 22, npm and a Neon PostgreSQL database (or compatible PostgreSQL).
 
-Configure these in **Settings** after creating the repository. Template files cannot enforce repository settings by themselves.
+1. Install dependencies:
 
-### Branch protection / rulesets
+   ```bash
+   npm install
+   ```
 
-Protect your default branch (`main` or your chosen default branch):
+2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`. Keep the connection string private.
 
-- Require a pull request before merging.
-- Require at least one approval where team size permits.
-- Require approval of the most recent reviewable push, if appropriate.
-- Require status checks that matter to this project.
-- Require conversation resolution.
-- Block force pushes and branch deletion.
-- Restrict direct pushes to trusted maintainers where practical.
-- Do not require signed commits unless your team has configured signing.
+3. Apply `database/001_initial.sql` to the target database using the Neon SQL Editor or a trusted PostgreSQL client. Apply it once per environment. Do not point local experiments at the production database.
 
-For a solo project, use sensible lightweight rules rather than making the repository impossible to maintain.
+4. Start the app:
 
-### Security settings
+   ```bash
+   npm run dev
+   ```
 
-- Enable Dependabot alerts and security updates where available.
-- Enable secret scanning and push protection where available on your plan.
-- Enable the dependency graph.
-- Enable private vulnerability reporting if supported and appropriate.
-- Review Actions permissions; use read-only `GITHUB_TOKEN` permissions by default.
-- Restrict which actions can run if your organisation has an approved-actions policy.
+5. Open [http://localhost:3000](http://localhost:3000) and create the first administrator at `/admin/setup`.
 
-### GitHub Actions settings
+Checks:
 
-- Set the default `GITHUB_TOKEN` permission to read-only.
-- Allow GitHub Actions to create pull requests only if a workflow genuinely needs it.
-- Use protected GitHub Environments for staging and production.
-- Store credentials in GitHub Secrets or, preferably for supported cloud providers, use OIDC.
-- Pin third-party Actions to verified full commit SHAs for high-assurance repositories.
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
 
-## Commit conventions
+## Neon
 
-Use Conventional Commits:
+The app reads the server-only `DATABASE_URL` variable. Use a separate Neon branch for staging and production. Use the production branch for production, and create a staging branch before enabling staging deployments. Never reuse the production connection string in staging.
 
-`type(scope): short description`
+## Cloudflare deployment
 
-Examples:
+- Production Worker: `secret-santa` → `santa.kassenfamily.space`
+- Staging Worker: `secret-santa-staging` → `santa-staging.kassenfamily.space`
 
-- `feat(auth): add password reset`
-- `fix(api): handle empty response`
-- `docs(readme): clarify local setup`
-- `test(users): cover invalid email`
-- `refactor(database): simplify connection handling`
-- `build(deps): update runtime dependencies`
-- `ci(actions): restrict workflow permissions`
-- `chore(repo): update issue templates`
+The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`.
 
-Common types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+Before the first deployment, create the Worker secret in Cloudflare or run the deployment once and let the workflow add it immediately afterward. The workflow updates the Worker secret from the protected GitHub Environment after deployment.
 
-Use imperative, concise descriptions. Avoid messages such as `update`, `changes`, or `fixed stuff`.
+## GitHub Actions setup
 
-## Branch naming
+Create GitHub Environments named `staging` and `production`. Add these secrets to each environment:
 
-Use:
+- `CLOUDFLARE_API_TOKEN` — scoped to Workers Scripts: Edit and the account permissions Wrangler requires.
+- `CLOUDFLARE_ACCOUNT_ID`
+- `DATABASE_URL` — the matching Neon branch connection string.
 
-`type/short-description`
+Require reviewers for the production environment. Staging deploys from `main`; production deploys from a `v*` tag or manual dispatch. The production database schema must be applied before the first production deployment.
 
-Examples:
+## Privacy limitation
 
-- `feature/password-reset`
-- `fix/login-redirect`
-- `docs/api-setup`
-- `refactor/user-service`
-- `chore/dependency-updates`
-- `hotfix/payment-timeout`
+There are no participant accounts by design. Anyone with the shared list URL can choose any participant's name and open that participant's reveal. Individual reveal URLs are unique and can be bookmarked, but the name picker is not identity verification. Share the list link only with the intended group. If confidentiality against other link holders is required, add a participant PIN/claim flow or distribute individual reveal links out-of-band.
 
-Keep branches short, lowercase, and use hyphens. Do not put credentials, customer data, or sensitive information in branch names.
+## Security notes
 
-If Linear is used for issues and/or projects
+- Admin session tokens are cryptographically random, stored as SHA-256 hashes and sent in HttpOnly, SameSite=Lax cookies. Production cookies are Secure.
+- Passwords are hashed with bcryptjs.
+- Admin queries are scoped to the authenticated administrator.
+- Reveal responses are not cached. Revoking a draw disables its public link and all participant reveal links.
+- The application does not store participant email addresses, postal addresses or gift preferences.
+- Back up the Neon database and test a restore before relying on it for an important draw.
 
-- `feature/lin-123-password-reset`
-- `fix/lin-123-login-redirect`
-- `docs/lin-123-api-setup`
-- `refactor/lin-123-user-service`
-- `chore/lin-123-dependency-updates`
-- `hotfix/lin-123-payment-timeout`
+## Validation status
 
-## Pull request workflow
+The repository was authored through GitHub's repository API in this session. No local shell, package installation, browser, Neon connection or Cloudflare account operation was available. Typecheck, lint, tests, build, migration execution, actionlint, deployment and browser checks have **not** been run here.
 
-1. Create a branch from the latest default branch.
-2. Make focused changes and commit using the conventions above.
-3. Run relevant tests and checks locally.
-4. Open a pull request using the template.
-5. Explain what changed, why, and how it was tested.
-6. Resolve review feedback and ensure required checks pass.
-7. Merge using the repository's agreed merge strategy.
-8. Delete the branch after merging.
-
-## Adding a project-specific CI workflow
-
-The included workflows deliberately validate repository collaboration and dependency changes without guessing your stack.
-
-Add a project-specific workflow under `.github/workflows/` that runs the actual commands for this repository. For example:
-
-- Node.js: install with the lockfile (`npm ci`), lint, test, build.
-- Python: install pinned dependencies, lint/type-check, test.
-- .NET: restore, build, test.
-- Java: use the project wrapper (`./mvnw` or `./gradlew`), test, package.
-- PHP: Composer install, static analysis, tests.
-
-Do not copy a build workflow from another language without checking its runtime, package manager, lockfile, and output paths.
-
-## Releases and versioning
-
-For applications that publish releases, use Semantic Versioning where it fits:
-
-- `MAJOR`: incompatible changes.
-- `MINOR`: backward-compatible functionality.
-- `PATCH`: backward-compatible fixes.
-
-Document any exceptions for internal applications or products that use a different release model.
-
-## Further documentation
-
-- GitHub Actions: https://docs.github.com/actions
-- Dependabot: https://docs.github.com/code-security/dependabot
-- Repository rulesets: https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository
-- Conventional Commits: https://www.conventionalcommits.org/
-- Semantic Versioning: https://semver.org/
+There is intentionally no generated npm lockfile in this commit. Run `npm install` locally, review and commit the generated `package-lock.json`, then switch CI installs to `npm ci` for reproducible dependency resolution before production use.
