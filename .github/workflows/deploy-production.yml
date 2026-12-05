@@ -1,32 +1,38 @@
 name: Deploy production
+
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: deploy-production
   cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Build and deploy production
+    name: Build, deploy and verify production
     runs-on: ubuntu-latest
-    environment: production
-    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://santa.kassenfamily.space
+    timeout-minutes: 35
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
-      - name: Check out source
+      - name: Check out main
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
+          cache: npm
       - name: Validate deployment secrets
         shell: bash
         run: |
@@ -39,12 +45,34 @@ jobs:
           done
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build
-        run: npm run build
+      - name: Build Cloudflare Worker
+        run: npx opennextjs-cloudflare build --config wrangler.jsonc
       - name: Deploy Worker
         run: npx wrangler deploy --config wrangler.jsonc
-      - name: Update production database secret
+      - name: Apply production database secret
         shell: bash
         run: |
           set -euo pipefail
           printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL --config wrangler.jsonc
+      - name: Verify production URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://santa.kassenfamily.space/"
+          for attempt in {1..12}; do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$url" || true)"
+            if [[ "$status" == "200" ]]; then
+              echo "Production is responding: $url"
+              {
+                echo "## Production deployment successful"
+                echo "- URL: $url"
+                echo "- Commit: $GITHUB_SHA"
+                echo "- Health check: HTTP $status"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: received HTTP ${status:-no response}; retrying..."
+            sleep 10
+          done
+          echo "::error::Production did not return HTTP 200 at $url"
+          exit 1
