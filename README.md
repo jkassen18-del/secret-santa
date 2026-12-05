@@ -17,7 +17,7 @@ A lightweight Secret Santa organiser for the Kassen Family. Organisers create dr
 - Draw creation with 2–100 participants.
 - Random assignments with no self-draws, or manually selected giver-to-recipient matches.
 - Database uniqueness and check constraints for one giver and one receiver per participant.
-- Shared list page at `/s/{public-slug}`, name selection and a unique reveal URL for each participant.
+- A unique private reveal URL for each participant; organisers can copy each person’s link from the draw details page.
 - Re-openable reveal links, admin assignment view, random regeneration and link revocation.
 - Login attempt throttling and same-origin checks for state-changing requests.
 
@@ -75,9 +75,9 @@ Create GitHub Environments named `staging` and `production`. Add these secrets t
 
 Run staging manually from Actions → Deploy staging → Run workflow. It always checks out the latest `main`, builds the Worker, deploys it, applies the staging database secret and verifies `https://santa-staging.kassenfamily.space`. The workflow run and staging environment link show the deployment result. Production is also manual from Actions → Deploy production; configure required reviewers on the GitHub `production` environment. It deploys to `https://santa.kassenfamily.space`. The production database schema must be applied before the first production deployment.
 
-## Privacy limitation
+## Participant privacy
 
-There are no participant accounts by design. Anyone with the shared list URL can choose any participant's name and open that participant's reveal. Individual reveal URLs are unique and can be bookmarked, but the name picker is not identity verification. Share the list link only with the intended group. If confidentiality against other link holders is required, add a participant PIN/claim flow or distribute individual reveal links out-of-band.
+There are no participant accounts by design. Each participant receives a unique, unguessable reveal URL that opens only their own assignment. Organisers should copy the link beside each participant on the draw details page and send it directly to that person. Do not share the organiser page or another participant's reveal URL. Anyone who obtains a participant's private URL can view that assignment, so treat links like passwords.
 
 ## Security notes
 
