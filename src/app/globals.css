@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+:root { color-scheme: light; --paper:#f7f5ef; --paper-deep:#eeece3; --ink:#202a24; --muted:#68736b; --forest:#174735; --forest-dark:#103729; --holly:#a64242; --gold:#b38b4e; --line:#dedfd6; --white:#fffefa; }
+* { box-sizing:border-box; }
+html { min-height:100%; background:var(--paper); }
+body { margin:0; background:var(--paper); color:var(--ink); font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+button,input,textarea,select { font:inherit; }
+button,a { -webkit-tap-highlight-color:transparent; }
+::selection { background:#d9e6dc; color:var(--forest-dark); }
+.site-shell { background:radial-gradient(ellipse at 50% -20%,rgba(179,139,78,.10),transparent 48%),var(--paper); min-height:100vh; }
+.eyebrow { color:var(--holly); font-size:.72rem; font-weight:750; letter-spacing:.18em; text-transform:uppercase; }
+.serif { font-family:Georgia,"Times New Roman",serif; letter-spacing:-.035em; }
+.panel { border:1px solid var(--line); background:var(--white); border-radius:1.1rem; box-shadow:0 8px 30px rgba(30,45,35,.045); }
+.field { width:100%; border:1px solid #cfd4ca; border-radius:.7rem; background:#fff; padding:.78rem .9rem; color:var(--ink); outline:none; transition:border-color .15s,box-shadow .15s; }
+.field:focus { border-color:var(--forest); box-shadow:0 0 0 3px rgba(23,71,53,.13); }
+.field:disabled { background:#f0f0eb; color:var(--muted); }
+.btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; border:1px solid var(--forest); border-radius:999px; background:var(--forest); color:white; padding:.78rem 1.25rem; font-weight:650; cursor:pointer; transition:background .15s,transform .15s; }
+.btn-primary:hover { background:var(--forest-dark); }
+.btn-primary:active { transform:translateY(1px); }
+.btn-secondary { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; border:1px solid var(--line); border-radius:999px; background:var(--white); color:var(--ink); padding:.72rem 1.1rem; font-weight:600; cursor:pointer; }
+.btn-danger { color:#9a3030; border-color:#e8caca; background:#fffafa; }
+button:disabled { opacity:.55; cursor:not-allowed; }
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible { outline:3px solid rgba(179,139,78,.9); outline-offset:3px; }
