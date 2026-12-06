@@ -97,4 +97,4 @@ There are no participant accounts by design. Each participant receives a unique,
 
 ## Validation status
 
-The Supabase schema has been applied and verified in the connected project. Repository changes are on `feat/supabase-migration`. Typecheck, lint, tests, build, Cloudflare deployment and browser checks have not yet been run in this environment. Run `npm install` to generate the npm lockfile before merging, then use `npm ci` in CI for reproducible installs.
+The Supabase schema is tracked in the repository and has been applied to the connected Supabase project. Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` before merging changes. Confirm that the staging and production GitHub Environments each have the intended `DATABASE_URL` secret before deployment.
