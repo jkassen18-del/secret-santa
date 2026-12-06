@@ -1,0 +1,123 @@
+name: Deploy to production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  resolve-release:
+    name: Select latest published release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Resolve latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
+          if [[ -z "$tag" ]]; then
+            echo "::error::No published release exists yet. Merge a change to main and wait for the Release workflow to finish."
+            exit 1
+          fi
+          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for required in secret-santa-worker.tar.gz secret-santa-worker.tar.gz.sha256; do
+            if ! grep -Fxq "$required" <<< "$assets"; then
+              echo "::error::Latest release $tag is missing required artifact $required."
+              exit 1
+            fi
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Production deployment queued"
+            echo "- Release: $tag"
+            echo "- Target: https://santa.kassenfamily.space"
+            echo "- Approval: pending production environment review"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy latest release to production
+    needs: resolve-release
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://santa.kassenfamily.space
+    timeout-minutes: 35
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
+      WRANGLER_CONFIG: wrangler.jsonc
+      DEPLOY_URL: https://santa.kassenfamily.space
+    steps:
+      - name: Validate deployment secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::The production environment secret $name is required."
+              exit 1
+            fi
+          done
+          echo "Deploying $RELEASE_TAG to production."
+      - name: Check out the exact release source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag }}
+          persist-credentials: false
+      - name: Download the exact release artifact
+        run: |
+          mkdir -p .release
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern secret-santa-worker.tar.gz --pattern secret-santa-worker.tar.gz.sha256 --dir .release
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install deployment tooling
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: Verify and restore the prebuilt Worker
+        run: |
+          set -euo pipefail
+          sha256sum -c .release/secret-santa-worker.tar.gz.sha256
+          tar -xzf .release/secret-santa-worker.tar.gz
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+      - name: Apply database secret to production Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL --config "$WRANGLER_CONFIG"
+      - name: Deploy the selected release
+        run: npx wrangler deploy --config "$WRANGLER_CONFIG"
+      - name: Verify production deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$DEPLOY_URL/" || true)"
+            if [[ "$status" == "200" ]]; then
+              {
+                echo "## Production deployment successful"
+                echo "- Release: $RELEASE_TAG"
+                echo "- URL: $DEPLOY_URL"
+                echo "- Health check: HTTP $status"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: received HTTP ${status:-no response}; retrying..."
+            sleep 10
+          done
+          echo "::error::Deployment did not return HTTP 200 at $DEPLOY_URL"
+          exit 1

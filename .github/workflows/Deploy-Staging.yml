@@ -1,66 +1,81 @@
-name: Deploy release
+name: Deploy to staging
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag to deploy (Release#3 is release-3)"
-        required: true
-        type: string
-        default: release-3
-      target:
-        description: Deployment target
-        required: true
-        type: choice
-        options:
-          - staging
-          - production
-        default: staging
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ inputs.target }}
+  group: deploy-staging
   cancel-in-progress: false
 
 jobs:
+  resolve-release:
+    name: Select latest published release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Resolve latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
+          if [[ -z "$tag" ]]; then
+            echo "::error::No published release exists yet. Merge a change to main and wait for the Release workflow to finish."
+            exit 1
+          fi
+          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for required in secret-santa-worker.tar.gz secret-santa-worker.tar.gz.sha256; do
+            if ! grep -Fxq "$required" <<< "$assets"; then
+              echo "::error::Latest release $tag is missing required artifact $required."
+              exit 1
+            fi
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Staging deployment queued"
+            echo "- Release: $tag"
+            echo "- Target: https://santa-staging.kassenfamily.space"
+            echo "- Approval: pending staging environment review"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
-    name: Deploy selected release to ${{ inputs.target }}
+    name: Deploy latest release to staging
+    needs: resolve-release
     runs-on: ubuntu-latest
     environment:
-      name: ${{ inputs.target }}
-      url: ${{ inputs.target == 'production' && 'https://santa.kassenfamily.space' || 'https://santa-staging.kassenfamily.space' }}
+      name: staging
+      url: https://santa-staging.kassenfamily.space
     timeout-minutes: 35
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ inputs.release_tag }}
-      DEPLOY_TARGET: ${{ inputs.target }}
+      RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
+      WRANGLER_CONFIG: wrangler.staging.jsonc
+      DEPLOY_URL: https://santa-staging.kassenfamily.space
     steps:
-      - name: Validate release and deployment secrets
+      - name: Validate deployment secrets
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^release-[1-9][0-9]*$ ]]; then
-            echo "::error::Release tag must use the release-N format, for example release-3."
-            exit 1
-          fi
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::The $DEPLOY_TARGET environment secret $name is required."
+              echo "::error::The staging environment secret $name is required."
               exit 1
             fi
           done
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,assets
-          echo "WRANGLER_CONFIG=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "wrangler.jsonc" || echo "wrangler.staging.jsonc")" >> "$GITHUB_ENV"
-          echo "DEPLOY_URL=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "https://santa.kassenfamily.space" || echo "https://santa-staging.kassenfamily.space")" >> "$GITHUB_ENV"
-      - name: Check out the source associated with the release
+          echo "Deploying $RELEASE_TAG to staging."
+      - name: Check out the exact release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: ${{ needs.resolve-release.outputs.tag }}
           persist-credentials: false
       - name: Download the exact release artifact
         run: |
@@ -74,18 +89,19 @@ jobs:
         run: npm install --no-audit --no-fund --no-package-lock
       - name: Verify and restore the prebuilt Worker
         run: |
+          set -euo pipefail
           sha256sum -c .release/secret-santa-worker.tar.gz.sha256
           tar -xzf .release/secret-santa-worker.tar.gz
           test -f .open-next/worker.js
           test -d .open-next/assets
-      - name: Apply database secret to selected Worker
+      - name: Apply database secret to staging Worker
         shell: bash
         run: |
           set -euo pipefail
           printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL --config "$WRANGLER_CONFIG"
-      - name: Deploy selected release
+      - name: Deploy the selected release
         run: npx wrangler deploy --config "$WRANGLER_CONFIG"
-      - name: Verify deployment
+      - name: Verify staging deployment
         shell: bash
         run: |
           set -euo pipefail
@@ -93,9 +109,8 @@ jobs:
             status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$DEPLOY_URL/" || true)"
             if [[ "$status" == "200" ]]; then
               {
-                echo "## Deployment successful"
+                echo "## Staging deployment successful"
                 echo "- Release: $RELEASE_TAG"
-                echo "- Target: $DEPLOY_TARGET"
                 echo "- URL: $DEPLOY_URL"
                 echo "- Health check: HTTP $status"
               } >> "$GITHUB_STEP_SUMMARY"
