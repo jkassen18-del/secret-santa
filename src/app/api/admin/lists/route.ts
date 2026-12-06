@@ -28,11 +28,11 @@ export async function POST(request:Request) {
   const listId=crypto.randomUUID();const slug=randomToken(24);const sql=await getDb();
   const assignmentRows=pairs.map(pair=>({id:crypto.randomUUID(),giver_id:pair.giverId,receiver_id:pair.receiverId}));
   try {
-    await sql.transaction([
-      sql`INSERT INTO lists(id,name,admin_id,mode,public_slug) VALUES(${listId}::uuid,${parsed.data.name},${admin.id}::uuid,${parsed.data.mode},${slug})`,
-      sql`INSERT INTO participants(id,list_id,name,reveal_token) SELECT p.id::uuid,${listId}::uuid,p.name,p.reveal_token FROM jsonb_to_recordset(${JSON.stringify(participants)}::jsonb) AS p(id text,name text,reveal_token text)`,
-      sql`INSERT INTO assignments(id,list_id,giver_id,receiver_id) SELECT a.id::uuid,${listId}::uuid,a.giver_id::uuid,a.receiver_id::uuid FROM jsonb_to_recordset(${JSON.stringify(assignmentRows)}::jsonb) AS a(id text,giver_id text,receiver_id text)`
-    ]);
-  } catch {return problem(500,"Draw not created","The draw could not be saved. Check that the database migration has been applied.","DRAW_CREATE_FAILED");}
+    await sql.begin(async tx => {
+      await tx`INSERT INTO lists(id,name,admin_id,mode,public_slug) VALUES(${listId}::uuid,${parsed.data.name},${admin.id}::uuid,${parsed.data.mode},${slug})`;
+      await tx`INSERT INTO participants(id,list_id,name,reveal_token) SELECT p.id::uuid,${listId}::uuid,p.name,p.reveal_token FROM jsonb_to_recordset(${JSON.stringify(participants)}::jsonb) AS p(id text,name text,reveal_token text)`;
+      await tx`INSERT INTO assignments(id,list_id,giver_id,receiver_id) SELECT a.id::uuid,${listId}::uuid,a.giver_id::uuid,a.receiver_id::uuid FROM jsonb_to_recordset(${JSON.stringify(assignmentRows)}::jsonb) AS a(id text,giver_id text,receiver_id text)`;
+    });
+  } catch {return problem(500,"Draw not created","The draw could not be saved. Check that the Supabase database migration has been applied.","DRAW_CREATE_FAILED");}
   return NextResponse.json({id:listId},{status:201,headers:{"Cache-Control":"no-store"}});
 }

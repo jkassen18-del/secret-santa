@@ -6,7 +6,7 @@ initOpenNextCloudflareForDev();
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ["@neondatabase/serverless", "bcryptjs"],
+  serverExternalPackages: ["postgres", "bcryptjs"],
   async headers() {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
