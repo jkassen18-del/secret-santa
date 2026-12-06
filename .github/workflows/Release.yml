@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          latest="$(gh release list --limit 100 --json tagName --jq '.[].tagName' | sed -nE 's/^release-([0-9]+)$/\1/p' | sort -n | tail -1)"
+          latest="$(git tag -l 'release-*' | sed -nE 's/^release-([0-9]+)$/\1/p' | sort -n | tail -1)"
           if [[ -z "$latest" ]]; then
             next=1
           else
