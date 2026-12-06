@@ -6,9 +6,9 @@
 - Package manager: npm.
 - Application: Next.js 15 App Router, React 19, TypeScript.
 - Deployment: Cloudflare Workers via OpenNext.
-- Database: Neon PostgreSQL.
+- Database: Supabase PostgreSQL using the Postgres.js driver.
 
-Install dependencies with `npm install`, copy `.env.example` to `.env.local`, configure a non-production `DATABASE_URL`, and apply `database/001_initial.sql` to that development database before running the app.
+Install dependencies with `npm install`, copy `.env.example` to `.env.local`, and set `DATABASE_URL` to the Supabase Session Pooler connection URI before running the app. The canonical initial schema is tracked in `supabase/migrations/20261206121758_secret_santa_initial_schema.sql`; do not use the retired `database/001_initial.sql` setup path.
 
 ## Development checks
 
@@ -33,12 +33,13 @@ The current CI workflow runs the same checks. Commit the generated `package-lock
 
 ## Database and deployment safety
 
-- Treat production and staging as separate Neon branches.
-- Review every SQL migration before applying it.
-- Never run local experiments or destructive tests against the production branch.
+- Use the Supabase PostgreSQL project configured for the target environment. Keep staging and production data isolated; do not run test draws against production.
+- Set `DATABASE_URL` as a protected GitHub Environment secret and as a Cloudflare Worker secret for each deployment environment. Use the Supabase Session Pooler URI supplied by the Supabase dashboard.
+- Review every SQL migration before applying it. Keep new, timestamped SQL migrations under `supabase/migrations/`; never edit an already-applied migration.
+- Never run local experiments or destructive tests against the production database.
 - Do not deploy production from an unreviewed feature branch.
 - Production deploys use a `v*` tag or the protected GitHub `production` environment.
-- Keep Cloudflare and Neon credentials in GitHub Environment secrets or the Cloudflare Worker secret store.
+- Keep Cloudflare and Supabase credentials in GitHub Environment secrets or the Cloudflare Worker secret store.
 
 ## Pull requests
 
