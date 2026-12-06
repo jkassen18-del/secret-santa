@@ -54,7 +54,7 @@ jobs:
               exit 1
             fi
           done
-          gh release view "$RELEASE_TAG" --json tagName,assets
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,assets
           echo "WRANGLER_CONFIG=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "wrangler.jsonc" || echo "wrangler.staging.jsonc")" >> "$GITHUB_ENV"
           echo "DEPLOY_URL=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "https://santa.kassenfamily.space" || echo "https://santa-staging.kassenfamily.space")" >> "$GITHUB_ENV"
       - name: Check out the source associated with the release
@@ -65,7 +65,7 @@ jobs:
       - name: Download the exact release artifact
         run: |
           mkdir -p .release
-          gh release download "$RELEASE_TAG" --pattern secret-santa-worker.tar.gz --pattern secret-santa-worker.tar.gz.sha256 --dir .release
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern secret-santa-worker.tar.gz --pattern secret-santa-worker.tar.gz.sha256 --dir .release
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
