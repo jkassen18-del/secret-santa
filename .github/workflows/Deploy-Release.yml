@@ -65,15 +65,16 @@ jobs:
       - name: Download the exact release artifact
         run: |
           mkdir -p .release
-          gh release download "$RELEASE_TAG" --pattern secret-santa-worker.tar.gz --dir .release
+          gh release download "$RELEASE_TAG" --pattern secret-santa-worker.tar.gz --pattern secret-santa-worker.tar.gz.sha256 --dir .release
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
       - name: Install deployment tooling
         run: npm install --no-audit --no-fund --no-package-lock
-      - name: Restore the prebuilt Worker
+      - name: Verify and restore the prebuilt Worker
         run: |
+          sha256sum -c .release/secret-santa-worker.tar.gz.sha256
           tar -xzf .release/secret-santa-worker.tar.gz
           test -f .open-next/worker.js
           test -d .open-next/assets
