@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  verify-and-release:
+    name: Verify main and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out merged source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Build Cloudflare Worker
+        run: npx opennextjs-cloudflare build --config wrangler.jsonc
+      - name: Package deployable Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+          mkdir -p .release
+          tar -czf .release/secret-santa-worker.tar.gz .open-next
+          sha256sum .release/secret-santa-worker.tar.gz | tee .release/secret-santa-worker.tar.gz.sha256
+      - name: Create numbered GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(git tag -l 'release-*' | sed -nE 's/^release-([0-9]+)$/\1/p' | sort -n | tail -1)"
+          if [[ -z "$latest" ]]; then
+            next=1
+          else
+            next=$((latest + 1))
+          fi
+          tag="release-$next"
+          title="Release#$next"
+
+          gh release create "$tag" \
+            .release/secret-santa-worker.tar.gz \
+            .release/secret-santa-worker.tar.gz.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --generate-notes
+
+          {
+            echo "## $title published"
+            echo "- Tag: $tag"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Deployment artifact: secret-santa-worker.tar.gz"
+            echo "- SHA-256: $(cut -d ' ' -f 1 .release/secret-santa-worker.tar.gz.sha256)"
+          } >> "$GITHUB_STEP_SUMMARY"

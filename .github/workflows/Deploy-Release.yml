@@ -1,0 +1,108 @@
+name: Deploy release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to deploy (Release#3 is release-3)"
+        required: true
+        type: string
+        default: release-3
+      target:
+        description: Deployment target
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy selected release to ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ inputs.target == 'production' && 'https://santa.kassenfamily.space' || 'https://santa-staging.kassenfamily.space' }}
+    timeout-minutes: 35
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      DEPLOY_TARGET: ${{ inputs.target }}
+    steps:
+      - name: Validate release and deployment secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^release-[1-9][0-9]*$ ]]; then
+            echo "::error::Release tag must use the release-N format, for example release-3."
+            exit 1
+          fi
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::The $DEPLOY_TARGET environment secret $name is required."
+              exit 1
+            fi
+          done
+          gh release view "$RELEASE_TAG" --json tagName,assets
+          echo "WRANGLER_CONFIG=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "wrangler.jsonc" || echo "wrangler.staging.jsonc")" >> "$GITHUB_ENV"
+          echo "DEPLOY_URL=$([[ "$DEPLOY_TARGET" == "production" ]] && echo "https://santa.kassenfamily.space" || echo "https://santa-staging.kassenfamily.space")" >> "$GITHUB_ENV"
+      - name: Check out the source associated with the release
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.release_tag }}
+          persist-credentials: false
+      - name: Download the exact release artifact
+        run: |
+          mkdir -p .release
+          gh release download "$RELEASE_TAG" --pattern secret-santa-worker.tar.gz --pattern secret-santa-worker.tar.gz.sha256 --dir .release
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install deployment tooling
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: Verify and restore the prebuilt Worker
+        run: |
+          sha256sum -c .release/secret-santa-worker.tar.gz.sha256
+          tar -xzf .release/secret-santa-worker.tar.gz
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+      - name: Apply database secret to selected Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL --config "$WRANGLER_CONFIG"
+      - name: Deploy selected release
+        run: npx wrangler deploy --config "$WRANGLER_CONFIG"
+      - name: Verify deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$DEPLOY_URL/" || true)"
+            if [[ "$status" == "200" ]]; then
+              {
+                echo "## Deployment successful"
+                echo "- Release: $RELEASE_TAG"
+                echo "- Target: $DEPLOY_TARGET"
+                echo "- URL: $DEPLOY_URL"
+                echo "- Health check: HTTP $status"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: received HTTP ${status:-no response}; retrying..."
+            sleep 10
+          done
+          echo "::error::Deployment did not return HTTP 200 at $DEPLOY_URL"
+          exit 1

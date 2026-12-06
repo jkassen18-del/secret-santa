@@ -1,22 +1,22 @@
-name: Application CI
+name: Test
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: ["**"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Lint, typecheck, test and Cloudflare build
+  test:
+    name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -29,12 +29,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --no-package-lock
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
         run: npm run lint
       - name: Unit tests
         run: npm test
-      - name: Build Cloudflare Worker
-        run: npm run build:worker
