@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   verify-and-release:
-    name: Verify main and publish release
+    name: Verify merged commit and publish release
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -46,12 +46,13 @@ jobs:
           mkdir -p .release
           tar -czf .release/secret-santa-worker.tar.gz .open-next
           sha256sum .release/secret-santa-worker.tar.gz | tee .release/secret-santa-worker.tar.gz.sha256
-      - name: Create numbered GitHub Release
+      - name: Publish numbered GitHub Release automatically
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          git fetch --tags --force
           latest="$(git tag -l 'release-*' | sed -nE 's/^release-([0-9]+)$/\1/p' | sort -n | tail -1)"
           if [[ -z "$latest" ]]; then
             next=1
@@ -72,6 +73,6 @@ jobs:
             echo "## $title published"
             echo "- Tag: $tag"
             echo "- Commit: $GITHUB_SHA"
-            echo "- Deployment artifact: secret-santa-worker.tar.gz"
+            echo "- Artifact: secret-santa-worker.tar.gz"
             echo "- SHA-256: $(cut -d ' ' -f 1 .release/secret-santa-worker.tar.gz.sha256)"
           } >> "$GITHUB_STEP_SUMMARY"
