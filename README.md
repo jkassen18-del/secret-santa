@@ -6,7 +6,7 @@ A lightweight Secret Santa organiser for the Kassen Family. Organisers create dr
 
 - Next.js 15 App Router, React 19 and TypeScript
 - Cloudflare Workers using OpenNext
-- Neon serverless PostgreSQL
+- Supabase PostgreSQL (Postgres.js driver)
 - Tailwind CSS 4
 - Zod request validation and bcrypt password hashing
 
@@ -21,9 +21,21 @@ A lightweight Secret Santa organiser for the Kassen Family. Organisers create dr
 - Re-openable reveal links, admin assignment view, random regeneration and link revocation.
 - Login attempt throttling and same-origin checks for state-changing requests.
 
+## Supabase setup
+
+The application uses a server-side PostgreSQL connection. It does not use Supabase Auth; the existing organiser login and session system remains in place.
+
+1. Open the [Kassen Family Supabase project](https://supabase.com/dashboard/project/tiwfsbkorlxlctwquyza).
+2. Open **Connect** and choose **Session pooler**. Copy the complete connection URI and replace its password placeholder. Do not construct the pooler hostname manually.
+3. Set the resulting URI as `DATABASE_URL` in `.env.local` for local development.
+4. The initial schema is tracked in `supabase/migrations/20261206121758_secret_santa_initial_schema.sql`. It has already been applied to the connected Supabase project.
+5. Keep the database password and full connection URI out of source control. The application uses the server-side connection only.
+
+The tables have Row Level Security enabled and direct access is revoked from the `anon` and `authenticated` roles. The application connects through the trusted server-side database connection, not a browser key.
+
 ## Local development
 
-Requirements: Node.js 22, npm and a Neon PostgreSQL database (or compatible PostgreSQL).
+Requirements: Node.js 22 and npm.
 
 1. Install dependencies:
 
@@ -31,17 +43,14 @@ Requirements: Node.js 22, npm and a Neon PostgreSQL database (or compatible Post
    npm install
    ```
 
-2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`. Keep the connection string private.
-
-3. Apply `database/001_initial.sql` to the target database using the Neon SQL Editor or a trusted PostgreSQL client. Apply it once per environment. Do not point local experiments at the production database.
-
-4. Start the app:
+2. Copy `.env.example` to `.env.local` and set `DATABASE_URL` to the Supabase Session Pooler URI.
+3. Start the app:
 
    ```bash
    npm run dev
    ```
 
-5. Open [http://localhost:3000](http://localhost:3000) and create the first administrator at `/admin/setup`.
+4. Open [http://localhost:3000](http://localhost:3000) and create the first administrator at `/admin/setup`.
 
 Checks:
 
@@ -52,18 +61,14 @@ npm test
 npm run build
 ```
 
-## Neon
-
-The app reads the server-only `DATABASE_URL` variable. Use a separate Neon branch for staging and production. Use the production branch for production, and create a staging branch before enabling staging deployments. Never reuse the production connection string in staging.
-
 ## Cloudflare deployment
 
 - Production Worker: `secret-santa` → `santa.kassenfamily.space`
 - Staging Worker: `secret-santa-staging` → `santa-staging.kassenfamily.space`
 
-The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain: `santa.kassenfamily.space` for production and `santa-staging.kassenfamily.space` for staging. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`. Cloudflare creates DNS and certificates for those exact hostnames; Custom Domains are not wildcard registrations, so any additional hostname must be added explicitly to the relevant Wrangler config and point to the intended Worker.
+The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`.
 
-The deployment workflow creates or updates the Worker, then applies the matching `DATABASE_URL` secret from the protected GitHub Environment and waits for the public URL to return HTTP 200. The secret update itself publishes a new Worker version, so the URL check runs only after the secret is applied.
+The deployment workflows update the Worker secret from the matching protected GitHub Environment and wait for the public URL to return HTTP 200.
 
 ## GitHub Actions setup
 
@@ -71,9 +76,11 @@ Create GitHub Environments named `staging` and `production`. Add these secrets t
 
 - `CLOUDFLARE_API_TOKEN` — scoped to Workers Scripts: Edit and the account permissions Wrangler requires.
 - `CLOUDFLARE_ACCOUNT_ID`
-- `DATABASE_URL` — the matching Neon branch connection string.
+- `DATABASE_URL` — the Supabase Session Pooler URI for the environment.
 
-Run staging manually from Actions → Deploy staging → Run workflow. It always checks out the latest `main`, builds the Worker, deploys it, applies the staging database secret and verifies `https://santa-staging.kassenfamily.space`. The workflow run and staging environment link show the deployment result. Production is also manual from Actions → Deploy production; configure required reviewers on the GitHub `production` environment. It deploys to `https://santa.kassenfamily.space`. The production database schema must be applied before the first production deployment.
+Both environments can initially point to the same Supabase project, but a separate Supabase project or isolated database is preferable for staging before real participants use production. Do not run test draws against a production database.
+
+Run staging manually from Actions → Deploy staging → Run workflow. Production is also manual from Actions → Deploy production; configure required reviewers on the GitHub `production` environment.
 
 ## Participant privacy
 
@@ -86,10 +93,8 @@ There are no participant accounts by design. Each participant receives a unique,
 - Admin queries are scoped to the authenticated administrator.
 - Reveal responses are not cached. Revoking a draw disables its public link and all participant reveal links.
 - The application does not store participant email addresses, postal addresses or gift preferences.
-- Back up the Neon database and test a restore before relying on it for an important draw.
+- The Supabase tables have RLS enabled and are not directly accessible to anonymous or authenticated browser roles.
 
 ## Validation status
 
-The repository was authored through GitHub's repository API in this session. No local shell, package installation, browser, Neon connection or Cloudflare account operation was available. Typecheck, lint, tests, build, migration execution, actionlint, deployment and browser checks have **not** been run here.
-
-There is intentionally no generated npm lockfile in this commit. Run `npm install` locally, review and commit the generated `package-lock.json`, then switch CI installs to `npm ci` for reproducible dependency resolution before production use.
+The Supabase schema has been applied and verified in the connected project. Repository changes are on `feat/supabase-migration`. Typecheck, lint, tests, build, Cloudflare deployment and browser checks have not yet been run in this environment. Run `npm install` to generate the npm lockfile before merging, then use `npm ci` in CI for reproducible installs.
