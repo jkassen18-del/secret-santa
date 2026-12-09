@@ -6,7 +6,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "secret-santa" }],
-  "routes": [{ "pattern": "santa.kassenfamily.space", "custom_domain": true }],
-  "vars": { "APP_BASE_URL": "https://santa.kassenfamily.space" },
+  "routes": [
+    { "pattern": "secret-santa.kassenfamily.space", "custom_domain": true },
+    { "pattern": "santa.kassenfamily.space", "custom_domain": true }
+  ],
+  "vars": { "APP_BASE_URL": "https://secret-santa.kassenfamily.space" },
   "observability": { "enabled": true }
 }

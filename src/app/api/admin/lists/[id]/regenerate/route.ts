@@ -3,7 +3,7 @@ import { regenerateSchema } from "@/lib/validation";
 import { assertSameOrigin,problem,readJson } from "@/lib/http";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { createRandomAssignments,validateRiggedAssignments } from "@/lib/assignments";
+import { createRandomAssignments,completeRiggedAssignments } from "@/lib/assignments";
 export const runtime="nodejs";
 export async function POST(request:Request,context:{params:Promise<{id:string}>}) {
   if(!assertSameOrigin(request))return problem(403,"Forbidden","This request origin is not allowed.","ORIGIN_NOT_ALLOWED");
@@ -18,7 +18,7 @@ export async function POST(request:Request,context:{params:Promise<{id:string}>}
   try {
     if(parsed.data.mode==="rigged"){
       const requested=(parsed.data.assignments??[]).map(pair=>({giverId:ids[pair.giverIndex],receiverId:ids[pair.receiverIndex]}));
-      pairs=validateRiggedAssignments(ids,requested);
+      pairs=completeRiggedAssignments(ids,requested);
     } else pairs=createRandomAssignments(ids);
   } catch(error) {return problem(400,"Invalid assignments",error instanceof Error?error.message:"Check the assignments.","INVALID_ASSIGNMENTS");}
   const rows=pairs.map(pair=>({id:crypto.randomUUID(),giver_id:pair.giverId,receiver_id:pair.receiverId}));

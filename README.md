@@ -63,7 +63,7 @@ npm run build
 
 ## Cloudflare deployment
 
-- Production Worker: `secret-santa` → `santa.kassenfamily.space`
+- Production Worker: `secret-santa` → `secret-santa.kassenfamily.space` (alias: `santa.kassenfamily.space`)
 - Staging Worker: `secret-santa-staging` → `santa-staging.kassenfamily.space`
 
 The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`.
@@ -82,7 +82,7 @@ Both environments can initially point to the same Supabase project, but a separa
 
 After a pull request is merged into `main`, the `Release` workflow runs typecheck, lint, unit tests and the Cloudflare Worker build. If all checks pass, it automatically creates the next numbered GitHub Release and attaches the exact prebuilt Worker artifact plus its SHA-256 checksum. You do not create or name releases.
 
-To deploy, open Actions and run **Deploy to staging** or **Deploy to production**. Neither workflow asks for a release tag: it resolves the latest published release automatically and deploys that exact artifact. The job then pauses at the matching GitHub Environment approval gate. Configure required reviewers on the `staging` and `production` environments if you want the **Review deployments** approval step. Staging deploys to `santa-staging.kassenfamily.space`; production deploys to `santa.kassenfamily.space`.
+To deploy, open Actions and run **Deploy to staging** or **Deploy to production**. Neither workflow asks for a release tag: it resolves the latest published release automatically and deploys that exact artifact. The job then pauses at the matching GitHub Environment approval gate. Configure required reviewers on the `staging` and `production` environments if you want the **Review deployments** approval step. Staging deploys to `santa-staging.kassenfamily.space`; production deploys to `secret-santa.kassenfamily.space` (alias: `santa.kassenfamily.space`).
 
 ## Participant privacy
 
