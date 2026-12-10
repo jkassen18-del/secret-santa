@@ -4,7 +4,7 @@ import { assertSameOrigin,problem,readJson } from "@/lib/http";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { randomToken } from "@/lib/crypto";
-import { createRandomAssignments,validateRiggedAssignments } from "@/lib/assignments";
+import { createRandomAssignments,completeRiggedAssignments } from "@/lib/assignments";
 export const runtime="nodejs";
 export async function GET() {
   const admin=await getCurrentAdmin();if(!admin)return problem(401,"Unauthenticated","Sign in to view your draws.","UNAUTHENTICATED");
@@ -22,7 +22,7 @@ export async function POST(request:Request) {
   try {
     if(parsed.data.mode==="rigged"){
       const requested=(parsed.data.assignments??[]).map(pair=>({giverId:participantIds[pair.giverIndex],receiverId:participantIds[pair.receiverIndex]}));
-      pairs=validateRiggedAssignments(participantIds,requested);
+      pairs=completeRiggedAssignments(participantIds,requested);
     } else pairs=createRandomAssignments(participantIds);
   } catch(error) {return problem(400,"Invalid assignments",error instanceof Error?error.message:"Check the assignments.","INVALID_ASSIGNMENTS");}
   const listId=crypto.randomUUID();const slug=randomToken(24);const sql=await getDb();
