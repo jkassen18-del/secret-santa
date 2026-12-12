@@ -14,6 +14,8 @@ before(async () => {
   db = proxy.env.DB; dispose = proxy.dispose;
   const sql = readFileSync("migrations/0001_initial_schema.sql", "utf8").replace(/^--.*$/gm, "");
   for (const statement of sql.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
+  const featuresSql = readFileSync("migrations/0002_christmas_features.sql", "utf8").replace(/^--.*$/gm, "");
+  for (const statement of featuresSql.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
 });
 after(async () => { await dispose(); });
 

@@ -93,6 +93,8 @@ jobs:
           tar -xzf .release/secret-santa-worker.tar.gz
           test -f .open-next/worker.js
           test -d .open-next/assets
+      - name: Apply pending D1 migrations
+        run: npx wrangler d1 migrations apply secret-santa-staging --remote --config wrangler.staging.jsonc
       - name: Deploy the selected release
         run: npx wrangler deploy --config "$WRANGLER_CONFIG"
       - name: Verify staging deployment
