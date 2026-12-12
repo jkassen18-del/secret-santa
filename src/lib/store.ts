@@ -42,5 +42,5 @@ export async function updateGiftStatus(db:D1Database,listId:string,adminId:strin
  const result=await db.prepare("UPDATE assignments SET gift_status=?4,gift_status_updated_at=?5 WHERE list_id=?1 AND giver_id=?2 AND EXISTS(SELECT 1 FROM lists WHERE id=?1 AND admin_id=?3 AND revoked_at IS NULL)").bind(listId,participantId,adminId,status,new Date().toISOString()).run();return Number(result.meta?.changes??0)>0;
 }
 export async function updateListSettings(db:D1Database,id:string,adminId:string,settings:{budgetAmount:number|null;eventDate:string|null;wishlistEnabled:boolean;trackerEnabled:boolean}):Promise<boolean> {
- const result=await db.prepare("UPDATE lists SET budget_amount=?3,event_date=?4,wishlist_enabled=?5,tracker_enabled=?6 WHERE id=?1 AND admin_id=?2 AND revoked_at IS NULL").bind(id,adminId,settings.budgetAmount,settings.eventDate,settings.wishlistEnabled?1:0,settings.trackerEnabled?1:0).run();return Number(result.meta?.changes??0)>0;
+ const result=await db.prepare("UPDATE lists SET budget_amount=?3,currency='ZAR',event_date=?4,wishlist_enabled=?5,tracker_enabled=?6 WHERE id=?1 AND admin_id=?2 AND revoked_at IS NULL").bind(id,adminId,settings.budgetAmount,settings.eventDate,settings.wishlistEnabled?1:0,settings.trackerEnabled?1:0).run();return Number(result.meta?.changes??0)>0;
 }
