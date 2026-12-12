@@ -11,5 +11,8 @@
     { "pattern": "santa.kassenfamily.space", "custom_domain": true }
   ],
   "vars": { "APP_BASE_URL": "https://secret-santa.kassenfamily.space" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "secret-santa-prod", "database_id": "4229d937-57b6-463e-9bc0-f3a6059f58a2", "migrations_dir": "migrations" }
+  ],
   "observability": { "enabled": true }
 }

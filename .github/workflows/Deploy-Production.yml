@@ -55,7 +55,6 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
       WRANGLER_CONFIG: wrangler.jsonc
@@ -65,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::The production environment secret $name is required."
               exit 1
@@ -94,11 +93,6 @@ jobs:
           tar -xzf .release/secret-santa-worker.tar.gz
           test -f .open-next/worker.js
           test -d .open-next/assets
-      - name: Apply database secret to production Worker
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL --config "$WRANGLER_CONFIG"
       - name: Deploy the selected release
         run: npx wrangler deploy --config "$WRANGLER_CONFIG"
       - name: Verify production deployment

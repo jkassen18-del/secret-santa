@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { getAssignments, getList } from "@/lib/store";
 import { ParticipantShareLinks } from "@/components/participant-share-links";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,11 @@ export default async function DrawDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const sql = await getDb();
-  const lists = await sql`SELECT id,name,mode,created_at,revoked_at FROM lists WHERE id=${id}::uuid AND admin_id=${admin.id}::uuid LIMIT 1`;
-  if (!lists[0]) notFound();
+  const db = await getDb();
+  const list = await getList(db, id, admin.id);
+  if (!list) notFound();
 
-  const assignments = await sql`SELECT g.name AS giver_name,r.name AS receiver_name,g.reveal_token FROM assignments a JOIN participants g ON g.id=a.giver_id JOIN participants r ON r.id=a.receiver_id WHERE a.list_id=${id}::uuid ORDER BY g.name ASC`;
-  const list = lists[0];
+  const assignments = await getAssignments(db, id);
 
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-6 py-10">

@@ -8,5 +8,8 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "secret-santa-staging" }],
   "routes": [{ "pattern": "santa-staging.kassenfamily.space", "custom_domain": true }],
   "vars": { "APP_BASE_URL": "https://santa-staging.kassenfamily.space" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "secret-santa-staging", "database_id": "509efec1-612a-4047-8bd5-01331b21f3c6", "migrations_dir": "migrations" }
+  ],
   "observability": { "enabled": true }
 }

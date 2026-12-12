@@ -3,12 +3,13 @@ import { createListSchema } from "@/lib/validation";
 import { assertSameOrigin,problem,readJson } from "@/lib/http";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { createList,listsForAdmin } from "@/lib/store";
 import { randomToken } from "@/lib/crypto";
 import { createRandomAssignments,completeRiggedAssignments } from "@/lib/assignments";
 export const runtime="nodejs";
 export async function GET() {
   const admin=await getCurrentAdmin();if(!admin)return problem(401,"Unauthenticated","Sign in to view your draws.","UNAUTHENTICATED");
-  const sql=await getDb();const rows=await sql`SELECT l.id,l.name,l.mode,l.public_slug,l.created_at,l.revoked_at,(SELECT count(*)::int FROM participants p WHERE p.list_id=l.id) AS participant_count FROM lists l WHERE l.admin_id=${admin.id}::uuid ORDER BY l.created_at DESC LIMIT 100`;
+  const rows=await listsForAdmin(await getDb(),admin.id);
   return NextResponse.json({data:rows},{headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(request:Request) {
@@ -25,14 +26,10 @@ export async function POST(request:Request) {
       pairs=completeRiggedAssignments(participantIds,requested);
     } else pairs=createRandomAssignments(participantIds);
   } catch(error) {return problem(400,"Invalid assignments",error instanceof Error?error.message:"Check the assignments.","INVALID_ASSIGNMENTS");}
-  const listId=crypto.randomUUID();const slug=randomToken(24);const sql=await getDb();
+  const listId=crypto.randomUUID();const slug=randomToken(24);const db=await getDb();
   const assignmentRows=pairs.map(pair=>({id:crypto.randomUUID(),giver_id:pair.giverId,receiver_id:pair.receiverId}));
   try {
-    await sql.begin(async tx => {
-      await tx`INSERT INTO lists(id,name,admin_id,mode,public_slug) VALUES(${listId}::uuid,${parsed.data.name},${admin.id}::uuid,${parsed.data.mode},${slug})`;
-      await tx`INSERT INTO participants(id,list_id,name,reveal_token) SELECT p.id::uuid,${listId}::uuid,p.name,p.reveal_token FROM jsonb_to_recordset(${JSON.stringify(participants)}::jsonb) AS p(id text,name text,reveal_token text)`;
-      await tx`INSERT INTO assignments(id,list_id,giver_id,receiver_id) SELECT a.id::uuid,${listId}::uuid,a.giver_id::uuid,a.receiver_id::uuid FROM jsonb_to_recordset(${JSON.stringify(assignmentRows)}::jsonb) AS a(id text,giver_id text,receiver_id text)`;
-    });
-  } catch {return problem(500,"Draw not created","The draw could not be saved. Check that the Supabase database migration has been applied.","DRAW_CREATE_FAILED");}
+    await createList(db,{id:listId,adminId:admin.id,name:parsed.data.name,mode:parsed.data.mode,slug,participants,assignments:assignmentRows});
+  } catch {return problem(500,"Draw not created","The draw could not be saved. Try again.","DRAW_CREATE_FAILED");}
   return NextResponse.json({id:listId},{status:201,headers:{"Cache-Control":"no-store"}});
 }
