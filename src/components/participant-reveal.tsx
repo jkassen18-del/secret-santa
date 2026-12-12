@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-type RevealData={giverName:string;receiverName:string;budgetAmount:number|null;currency:string;eventDate:string|null;wishlist:string;giftStatus:string};
+type RevealData={giverName:string;receiverName:string;budgetAmount:number|null;currency:string;eventDate:string|null;wishlist:string;giftStatus:string;wishlistEnabled:number};
 export function ParticipantReveal({token,giverName}:{token:string;giverName:string}) {
   const [opened,setOpened]=useState(false);const [opening,setOpening]=useState(false);const [busy,setBusy]=useState(false);const [data,setData]=useState<RevealData|null>(null);const [error,setError]=useState("");const [wishlist,setWishlist]=useState("");const [saving,setSaving]=useState(false);const [saved,setSaved]=useState(false);
   async function openEnvelope(){if(opened||busy)return;setBusy(true);setError("");try{const response=await fetch("/api/participant/"+token,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const payload=await response.json();if(!response.ok)throw new Error(payload.detail??"This reveal link is no longer available.");setData(payload);setWishlist(payload.wishlist??"");setOpening(true);window.setTimeout(()=>{setOpened(true);setOpening(false);},850);}catch(e){setError(e instanceof Error?e.message:"Unable to open this envelope.");}finally{setBusy(false);}}

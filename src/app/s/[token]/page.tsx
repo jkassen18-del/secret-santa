@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { findReveal } from "@/lib/store";
+import { findRevealGiver } from "@/lib/store";
 import { ParticipantReveal } from "@/components/participant-reveal";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export default async function SecretPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[a-f0-9]{32,80}$/i.test(token)) notFound();
-  const reveal = await findReveal(await getDb(), token);
+  const reveal = await findRevealGiver(await getDb(), token);
   if (!reveal) notFound();
   return <main className="mx-auto flex min-h-[100svh] max-w-2xl flex-col justify-center px-5 py-8 sm:px-8 sm:py-14">
     <Link href="/" className="mb-8 text-sm font-semibold text-[var(--forest)]">← Kassen Family</Link>
