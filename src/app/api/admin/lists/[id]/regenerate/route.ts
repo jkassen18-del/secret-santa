@@ -3,6 +3,7 @@ import { regenerateSchema } from "@/lib/validation";
 import { assertSameOrigin,problem,readJson } from "@/lib/http";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { getActiveListId,getParticipantIds,replaceAssignments } from "@/lib/store";
 import { createRandomAssignments,completeRiggedAssignments } from "@/lib/assignments";
 export const runtime="nodejs";
 export async function POST(request:Request,context:{params:Promise<{id:string}>}) {
@@ -11,9 +12,9 @@ export async function POST(request:Request,context:{params:Promise<{id:string}>}
   const {id}=await context.params;if(!/^[0-9a-f-]{36}$/i.test(id))return problem(404,"Not found","This draw does not exist.","NOT_FOUND");
   let body:unknown;try{body=await readJson(request);}catch(error){return problem(400,"Invalid request",error instanceof Error?error.message:"Invalid JSON.","INVALID_REQUEST");}
   const parsed=regenerateSchema.safeParse(body);if(!parsed.success)return problem(400,"Invalid input","Choose a valid assignment method.","VALIDATION_ERROR");
-  const sql=await getDb();const lists=await sql`SELECT id FROM lists WHERE id=${id}::uuid AND admin_id=${admin.id}::uuid AND revoked_at IS NULL LIMIT 1`;
-  if(!lists[0])return problem(404,"Not found","This active draw does not exist.","NOT_FOUND");
-  const participants=await sql`SELECT id FROM participants WHERE list_id=${id}::uuid ORDER BY id ASC`;const ids=participants.map(row=>String(row.id));
+  const db=await getDb();
+  if(!(await getActiveListId(db,id,admin.id)))return problem(404,"Not found","This active draw does not exist.","NOT_FOUND");
+  const ids=await getParticipantIds(db,id);
   let pairs;
   try {
     if(parsed.data.mode==="rigged"){
@@ -23,11 +24,7 @@ export async function POST(request:Request,context:{params:Promise<{id:string}>}
   } catch(error) {return problem(400,"Invalid assignments",error instanceof Error?error.message:"Check the assignments.","INVALID_ASSIGNMENTS");}
   const rows=pairs.map(pair=>({id:crypto.randomUUID(),giver_id:pair.giverId,receiver_id:pair.receiverId}));
   try {
-    await sql.begin(async tx => {
-      await tx`DELETE FROM assignments WHERE list_id=${id}::uuid`;
-      await tx`INSERT INTO assignments(id,list_id,giver_id,receiver_id) SELECT a.id::uuid,${id}::uuid,a.giver_id::uuid,a.receiver_id::uuid FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS a(id text,giver_id text,receiver_id text)`;
-      await tx`UPDATE lists SET mode=${parsed.data.mode} WHERE id=${id}::uuid AND admin_id=${admin.id}::uuid`;
-    });
+    await replaceAssignments(db,{listId:id,adminId:admin.id,mode:parsed.data.mode,assignments:rows});
   } catch {return problem(500,"Regeneration failed","The assignments were not changed. Try again.","REGENERATION_FAILED");}
   return NextResponse.json({ok:true},{headers:{"Cache-Control":"no-store"}});
 }

@@ -6,7 +6,7 @@ A lightweight Secret Santa organiser for the Kassen Family. Organisers create dr
 
 - Next.js 15 App Router, React 19 and TypeScript
 - Cloudflare Workers using OpenNext
-- Supabase PostgreSQL (Postgres.js driver)
+- Cloudflare D1 (SQLite) database, bound to the Worker as `DB`
 - Tailwind CSS 4
 - Zod request validation and bcrypt password hashing
 
@@ -21,17 +21,11 @@ A lightweight Secret Santa organiser for the Kassen Family. Organisers create dr
 - Re-openable reveal links, admin assignment view, random regeneration and link revocation.
 - Login attempt throttling and same-origin checks for state-changing requests.
 
-## Supabase setup
+## Database (Cloudflare D1)
 
-The application uses a server-side PostgreSQL connection. It does not use Supabase Auth; the existing organiser login and session system remains in place.
+The app stores everything in a Cloudflare D1 database bound to the Worker as `DB`. There is no external database, password or connection string. The schema is in `migrations/0001_initial_schema.sql` (idempotent) and has been applied to `secret-santa-prod` and `secret-santa-staging`.
 
-1. Open the [Kassen Family Supabase project](https://supabase.com/dashboard/project/tiwfsbkorlxlctwquyza).
-2. Open **Connect** and choose **Session pooler**. Copy the complete connection URI and replace its password placeholder. Do not construct the pooler hostname manually.
-3. Set the resulting URI as `DATABASE_URL` in `.env.local` for local development.
-4. The initial schema is tracked in `supabase/migrations/20261206121758_secret_santa_initial_schema.sql`. It has already been applied to the connected Supabase project.
-5. Keep the database password and full connection URI out of source control. The application uses the server-side connection only.
-
-The tables have Row Level Security enabled and direct access is revoked from the `anon` and `authenticated` roles. The application connects through the trusted server-side database connection, not a browser key.
+To apply a new migration: `npx wrangler d1 execute DB --remote --file migrations/<file>.sql --config wrangler.jsonc` (use `wrangler.staging.jsonc` for staging).
 
 ## Local development
 
@@ -43,7 +37,7 @@ Requirements: Node.js 22 and npm.
    npm install
    ```
 
-2. Copy `.env.example` to `.env.local` and set `DATABASE_URL` to the Supabase Session Pooler URI.
+2. Run `npx wrangler d1 execute DB --local --file migrations/0001_initial_schema.sql` once to create the local database.
 3. Start the app:
 
    ```bash
@@ -66,7 +60,7 @@ npm run build
 - Production Worker: `secret-santa` → `secret-santa.kassenfamily.space` (alias: `santa.kassenfamily.space`)
 - Staging Worker: `secret-santa-staging` → `santa-staging.kassenfamily.space`
 
-The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain. Both require the `nodejs_compat` flag and a Worker secret named `DATABASE_URL`.
+The corresponding Wrangler configurations are `wrangler.jsonc` and `wrangler.staging.jsonc`. Each config explicitly registers its own Cloudflare Custom Domain. Both require the `nodejs_compat` flag and a `DB` D1 binding (already configured).
 
 The deployment workflows update the Worker secret from the matching protected GitHub Environment and wait for the public URL to return HTTP 200.
 
@@ -76,9 +70,8 @@ Create GitHub Environments named `staging` and `production`. Add these secrets t
 
 - `CLOUDFLARE_API_TOKEN` — scoped to Workers Scripts: Edit and the account permissions Wrangler requires.
 - `CLOUDFLARE_ACCOUNT_ID`
-- `DATABASE_URL` — the Supabase Session Pooler URI for the environment.
 
-Both environments can initially point to the same Supabase project, but a separate Supabase project or isolated database is preferable for staging before real participants use production. Do not run test draws against a production database.
+Production and staging use separate D1 databases. Do not run test draws against production.
 
 After a pull request is merged into `main`, the `Release` workflow runs typecheck, lint, unit tests and the Cloudflare Worker build. If all checks pass, it automatically creates the next numbered GitHub Release and attaches the exact prebuilt Worker artifact plus its SHA-256 checksum. You do not create or name releases.
 
@@ -95,8 +88,8 @@ There are no participant accounts by design. Each participant receives a unique,
 - Admin queries are scoped to the authenticated administrator.
 - Reveal responses are not cached. Revoking a draw disables its public link and all participant reveal links.
 - The application does not store participant email addresses, postal addresses or gift preferences.
-- The Supabase tables have RLS enabled and are not directly accessible to anonymous or authenticated browser roles.
+- D1 is only reachable through the Worker binding; there is no public database endpoint.
 
 ## Validation status
 
-The Supabase schema is tracked in the repository and has been applied to the connected Supabase project. Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` before merging changes. Confirm that the staging and production GitHub Environments each have the intended `DATABASE_URL` secret before deployment.
+The D1 schema is tracked in `migrations/`. Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` before merging changes. Staging and production GitHub Environments need only `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
